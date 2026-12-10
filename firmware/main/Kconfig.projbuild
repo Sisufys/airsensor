@@ -1,0 +1,132 @@
+menu "Air monitor"
+
+    config AIRMON_WIFI_SSID
+        string "Wi-Fi SSID 1"
+        default ""
+        help
+            Wi-Fi network to join. Leave all SSIDs empty to run without networking.
+            When several networks are configured, the device scans and joins the strongest
+            one in range, and scans again when the connection is lost.
+
+    config AIRMON_WIFI_PASSWORD
+        string "Wi-Fi password 1"
+        default ""
+
+    config AIRMON_WIFI_SSID2
+        string "Wi-Fi SSID 2 (optional)"
+        default ""
+
+    config AIRMON_WIFI_PASSWORD2
+        string "Wi-Fi password 2"
+        default ""
+
+    config AIRMON_WIFI_SSID3
+        string "Wi-Fi SSID 3 (optional)"
+        default ""
+
+    config AIRMON_WIFI_PASSWORD3
+        string "Wi-Fi password 3"
+        default ""
+
+    config AIRMON_MQTT_URI
+        string "MQTT broker URI"
+        default "mqtt://homeassistant.local:1883"
+        help
+            Home Assistant Mosquitto broker, e.g. mqtt://192.168.1.10:1883
+            Leave empty to run without MQTT / Home Assistant.
+
+    config AIRMON_MQTT_USER
+        string "MQTT username"
+        default ""
+
+    config AIRMON_MQTT_PASS
+        string "MQTT password"
+        default ""
+
+    config AIRMON_ADMIN_PASSWORD
+        string "Web config page admin password (empty = config page disabled)"
+        default ""
+        help
+            The local web page (served while Home Assistant is not reachable) shows graphs and
+            harmless controls to anyone on the network. Its /config page (night mode, CO2
+            calibration, offsets, fan cleaning) asks for this password (user name: admin).
+            HTTP basic auth: the password is not encrypted on the network.
+
+    config AIRMON_HOSTNAME
+        string "Network name (web page at http://<name>.local)"
+        default "airsensor"
+        help
+            Announced with mDNS (http://<name>.local/) and given to the router as the DHCP host name
+            (many routers then also resolve http://<name>/). Letters, digits and '-' only.
+
+    config AIRMON_DEVICE_ID
+        string "Device ID"
+        default "airmon"
+        help
+            Used in MQTT topics (airmon/<id>/...) and Home Assistant unique IDs.
+            Use only lowercase letters, digits and underscores.
+
+    config AIRMON_TZ
+        string "Time zone (POSIX TZ string, empty = automatic)"
+        default ""
+        help
+            Leave empty to detect the time zone from the public IP address (ip-api.com);
+            the last detected zone is remembered for offline boots.
+            Or set it, e.g. "EET-2EEST,M3.5.0/3,M10.5.0/4" (Helsinki) or "CET-1CEST,M3.5.0,M10.5.0/3" (Berlin).
+
+    choice AIRMON_WEATHER_SOURCE
+        prompt "Weather source"
+        default AIRMON_WEATHER_OPENMETEO
+        help
+            Where the outdoor weather and the forecast come from.
+
+        config AIRMON_WEATHER_OPENMETEO
+            bool "Internet (Open-Meteo, no account needed)"
+        config AIRMON_WEATHER_HA
+            bool "Home Assistant (MQTT topics <base>/weather and <base>/forecast)"
+    endchoice
+
+    config AIRMON_WEATHER_INTERVAL_MIN
+        int "Weather update interval (minutes)"
+        depends on AIRMON_WEATHER_OPENMETEO
+        range 10 180
+        default 30
+
+    config AIRMON_LATITUDE
+        string "Latitude (empty = automatic)"
+        depends on AIRMON_WEATHER_OPENMETEO
+        default ""
+        help
+            Weather location, e.g. "60.17". Leave latitude or longitude empty to locate the
+            device from its public IP address (city level).
+
+    config AIRMON_LONGITUDE
+        string "Longitude (empty = automatic)"
+        depends on AIRMON_WEATHER_OPENMETEO
+        default ""
+
+    config AIRMON_LOCATION_NAME
+        string "Location name shown on the display (empty = city from IP)"
+        depends on AIRMON_WEATHER_OPENMETEO
+        default ""
+
+    config AIRMON_EPD_FULL_TEMP_C
+        int "E-paper full refresh waveform temperature (C, 0 = measured)"
+        range -10 60
+        default 0
+        help
+            The panel picks its full (black/white/red) refresh waveform by temperature.
+            0 = use the panel's own temperature sensor (recommended).
+            Tested on the WeAct 2.9" BWR panel: 40 C and 60 C gave the same ~18 s refresh as
+            the sensor at room temperature (no faster warm waveform), and a fixed value risks
+            the wrong waveform (weak red) when the room is cold.
+
+    config AIRMON_EPD_PARTIAL_TEST
+        bool "E-paper partial refresh test mode"
+        default n
+        help
+            Replace the normal application with an endless display test: one full refresh,
+            then 20 fast black/white partial refreshes, repeated. Refresh times are logged.
+            Sensors and networking are not started in this mode.
+
+endmenu

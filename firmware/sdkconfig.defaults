@@ -1,0 +1,13 @@
+CONFIG_IDF_TARGET="esp32c6"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Task watchdog: reboot when the display or sensor task hangs (a full e-paper refresh blocks ~20 s)
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=60
+
+# Sync the clock right after Wi-Fi connects (saved graph history is placed once the time is known)
+# CONFIG_LWIP_SNTP_STARTUP_DELAY is not set
+# Fallback time servers
+CONFIG_LWIP_SNTP_MAX_SERVERS=3

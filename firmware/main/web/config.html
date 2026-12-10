@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air monitor settings</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>Air monitor settings</h1>
+  <span class="sub" id="sub"></span>
+  <nav><a href="/">Back to graphs</a></nav>
+</header>
+<main>
+  <section class="card">
+    <h2>Night mode</h2>
+    <div class="row"><label>Night mode</label><button id="night">Off</button>
+      <span class="hint">The display refreshes only every 15 min at night; a CO₂ rise wakes it for the rest of the night.</span></div>
+    <div class="row"><label for="night_start">Starts at (hour)</label><input type="number" id="night_start" min="0" max="23" step="1"></div>
+    <div class="row"><label for="night_end">Ends at (hour)</label><input type="number" id="night_end" min="0" max="23" step="1"></div>
+    <div class="row"><label for="night_rise">Wake-up CO₂ rise within 15 min (ppm)</label><input type="number" id="night_rise" min="50" max="500" step="10"></div>
+  </section>
+
+  <section class="card">
+    <h2>CO₂ sensor (SCD30)</h2>
+    <div class="row"><label>Automatic self-calibration</label><button id="asc">Off</button>
+      <span class="hint">Needs 7+ days of continuous running with daily fresh air; treats the lowest reading as ~400 ppm.</span></div>
+    <div class="row"><label for="frc_ref">Calibration reference (ppm)</label><input type="number" id="frc_ref" min="400" max="2000" step="1"></div>
+    <div class="row"><label>Calibrate now</label><button class="danger" id="calibrate">Calibrate CO₂ now</button>
+      <span class="hint">Only after 2+ minutes in air at the reference level (e.g. a well-aired room near an open window).</span></div>
+    <div class="row"><label for="temp_offset">Temperature offset (°C)</label><input type="number" id="temp_offset" min="0" max="10" step="0.1"></div>
+    <div class="row"><label for="altitude">Altitude (m)</label><input type="number" id="altitude" min="0" max="3000" step="10"></div>
+  </section>
+
+  <section class="card">
+    <h2>Particle sensor (SPS30)</h2>
+    <div class="row"><label>Fan</label><button id="pm_fan">Off</button>
+      <span class="hint">On: the fan runs for 30 s every 5 min (every minute while the air is dusty). Off: silent, no PM readings.</span></div>
+    <div class="row"><label>Fan cleaning</label><button id="fan_clean">Clean fan now</button>
+      <span class="hint">Runs the fan at full speed for 10 s, then takes a reading. Needs the fan switched on.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Display</h2>
+    <div class="row"><label>Dark mode (display and web page)</label><select id="dark"><option value="off">Off</option><option value="on">On</option><option value="auto">Auto: sunset to sunrise</option></select></div>
+  </section>
+
+  <section class="card">
+    <h2>Diagnostics</h2>
+    <table class="diag" id="diag"></table>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/app.js"></script>
+<script>
+'use strict';
+let state = null;
+const toggles = ['night', 'asc', 'pm_fan'];
+const numbers = ['night_start', 'night_end', 'night_rise', 'frc_ref', 'temp_offset', 'altitude'];
+
+async function load() {
+  const s = state = await getState();
+  applyDark(s.settings.dark_active);
+  if (document.activeElement !== $('dark')) $('dark').value = s.settings.dark;
+  const st = s.settings;
+  for (const k of toggles) {
+    $(k).textContent = st[k] ? 'On' : 'Off';
+    $(k).classList.toggle('on', !!st[k]);
+    $(k).disabled = st[k] === undefined;
+  }
+  for (const k of numbers) {
+    if (document.activeElement !== $(k)) $(k).value = st[k] ?? '';
+    $(k).disabled = st[k] === undefined; // SCD30 values unknown until the sensor answered
+  }
+  const d = s.diag;
+  const rows = [
+    ['Firmware', d.fw], ['Uptime', uptime(d.uptime)], ['Last reset', d.reset_reason],
+    ['Wi-Fi', `${d.ssid} (${d.rssi ?? '–'} dBm), ${d.wifi_reconnects} drops`], ['IP', d.ip],
+    ['Home Assistant (MQTT)', d.mqtt ? 'connected' : 'not connected'],
+    ['Free memory', `${(d.heap_free / 1024).toFixed(0)} kB (lowest ${(d.heap_min / 1024).toFixed(0)} kB)`],
+    ['Network name', d.address], ['Wi-Fi networks configured', d.wifi_networks],
+    ['Time zone', `${d.tz} (${d.tz_mode})`], ['Location', `${d.location} (${d.location_mode})`],
+    ['Weather', d.weather_source + (d.weather_updated ? ', updated ' + new Date(d.weather_updated).toLocaleString() : '')],
+    ['I²C errors', d.i2c_errors], ['SCD30 firmware', d.scd30_fw ?? '–'],
+    ['SPS30', `${d.sps30_status}, firmware ${d.sps30_fw ?? '–'}, serial ${d.sps30_serial ?? '–'}`],
+    ['Night mode active', st.night_active ? 'yes' : 'no'], ['Dark mode active', st.dark_active ? 'yes' : 'no'],
+  ];
+  $('diag').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+  $('sub').textContent = s.time ? new Date(s.time * 1000).toLocaleString() : '';
+}
+
+// Sensor settings are applied by the sensor task: read back shortly after
+const later = () => setTimeout(load, 1500);
+
+for (const k of toggles) {
+  $(k).onclick = async () => { await sendCmd(k, state.settings[k] ? 'OFF' : 'ON', true); later(); };
+}
+for (const k of numbers) {
+  $(k).onchange = async (e) => { await sendCmd(k, e.target.value, true); later(); };
+}
+$('calibrate').onclick = async () => {
+  const ref = state.settings.frc_ref;
+  if (confirm(`Calibrate the CO₂ sensor so that the current air reads ${ref} ppm?\n` +
+              'Only do this after 2+ minutes in fresh air at that level.')) {
+    await sendCmd('calibrate', 'PRESS', true);
+  }
+};
+$('dark').onchange = async (e) => { await sendCmd('dark', e.target.value); later(); };
+$('fan_clean').onclick = () => sendCmd('fan_clean', 'PRESS', true);
+
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>

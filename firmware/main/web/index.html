@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air monitor</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>Air monitor</h1>
+  <span class="sub" id="sub"></span>
+  <nav><a href="/config" id="cfglink" hidden>Settings</a></nav>
+</header>
+<main>
+  <div class="cards">
+    <div class="card"><div class="k">CO₂</div><div class="v" id="co2">–</div><div class="s" id="co2s"></div></div>
+    <div class="card"><div class="k">Temperature</div><div class="v" id="temp">–</div><div class="s" id="dew"></div></div>
+    <div class="card"><div class="k">Humidity</div><div class="v" id="rh">–</div><div class="s" id="ah"></div></div>
+    <div class="card"><div class="k">PM2.5</div><div class="v" id="pm25">–</div><div class="s" id="pms"></div></div>
+    <div class="card"><div class="k" id="outk">Outdoor</div><div class="v" id="out">–</div><div class="s" id="outs"></div></div>
+  </div>
+
+  <div class="bar" id="ranges">
+    <button data-r="24h" class="on">24 h</button>
+    <button data-r="7d">7 days</button>
+    <button data-r="30d">30 days</button>
+    <button data-r="1y">1 year</button>
+  </div>
+
+  <div class="chart"><h2>CO₂ (ppm) <span class="lg" id="lg-co2"></span></h2><canvas id="c-co2"></canvas></div>
+  <div class="chart"><h2>Temperature (°C) <span class="lg" id="lg-temp"></span></h2><canvas id="c-temp"></canvas></div>
+  <div class="chart"><h2>Relative humidity (%) <span class="lg" id="lg-rh"></span></h2><canvas id="c-rh"></canvas></div>
+  <div class="chart"><h2>PM2.5 (µg/m³) <span class="lg" id="lg-pm"></span></h2><canvas id="c-pm"></canvas></div>
+
+  <section class="card">
+    <h2>Particle sensor</h2>
+    <div class="row"><label>Fan</label><button id="pm_fan">Off</button>
+      <span class="hint">On: the fan runs for 30 s every 5 min (every minute while the air is dusty). Off: silent, no PM readings.</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Display</h2>
+    <div class="row"><label>Dark mode (display and this page)</label><select id="dark"><option value="off">Off</option><option value="on">On</option><option value="auto">Auto: sunset to sunrise</option></select></div>
+    <div class="row"><label for="screen">Display screen</label>
+      <select id="screen">
+        <option value="overview">Overview</option><option value="dashboard">Dashboard</option><option value="climate">Climate 24 h</option>
+        <option value="week">Week</option><option value="forecast">Forecast</option><option value="info">Info</option><option value="settings">Settings</option>
+      </select></div>
+    <div class="row"><label for="scale">Dashboard graph scale</label>
+      <select id="scale"><option>24h</option><option>12h</option><option>6h</option><option>3h</option><option>1h</option></select></div>
+    <div class="row"><label>Redraw the e-paper now</label><button id="refresh">Refresh display</button></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<div id="toast"></div>
+<script src="/app.js"></script>
+<script>
+'use strict';
+const RANGES = ['24h', '7d', '30d', '1y'];
+let range = RANGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : '24h', state = null;
+document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x.dataset.r === range));
+const ch = {
+  co2: makeChart($('c-co2'), { decimals: 0, unit: ' ppm', minSpan: 200, marker: 1000 }),
+  temp: makeChart($('c-temp'), { decimals: 1, unit: ' °C', minSpan: 4 }),
+  rh: makeChart($('c-rh'), { decimals: 0, unit: ' %', minSpan: 10 }),
+  pm: makeChart($('c-pm'), { decimals: 1, unit: ' µg/m³', minSpan: 10 }),
+};
+
+function legend(id, series) {
+  $(id).innerHTML = series.map((s) =>
+    `<span class="sw${s.dash ? ' d' : ''}" style="border-color:var(${s.color})"></span>${s.label}`).join(' &nbsp; ');
+}
+
+async function loadHistory() {
+  const r = await fetch('/api/history?range=' + range, { cache: 'no-store' });
+  const h = await r.json();
+  const n = h.co2.length, x0 = h.t0, x1 = h.t0 + Math.max(n - 1, 1) * h.step;
+  const S = (label, color, data, extra) => Object.assign({ label, color, data, t0: h.t0, step: h.step }, extra || {});
+  const out = (label, data) => S(label, '--out', data, { t0: h.out_t0, step: 3600, dash: true });
+
+  const co2 = [S('indoor', '--in', h.co2)];
+  const temp = [S('indoor', '--in', h.temp)];
+  const rh = [S('indoor', '--in', h.rh)];
+  if (h.daily) {
+    co2.push(S('daily max', '--extra', h.co2_max, { dash: true, width: 1.5 }));
+    temp.push(S('daily min', '--extra', h.temp_min, { dash: true, width: 1.5 }),
+              S('daily max', '--out', h.temp_max, { dash: true, width: 1.5 }));
+  }
+  if (h.out_temp && h.out_temp.length && !h.relative) {
+    temp.push(out('outdoor', h.out_temp));
+    rh.push(out('outdoor', h.out_rh));
+  }
+  const pm = [S('indoor', '--in', h.pm25)];
+  setChart(ch.co2, co2, x0, x1, h.relative);
+  setChart(ch.temp, temp, x0, x1, h.relative);
+  setChart(ch.rh, rh, x0, x1, h.relative);
+  setChart(ch.pm, pm, x0, x1, h.relative);
+  legend('lg-co2', co2); legend('lg-temp', temp); legend('lg-rh', rh); legend('lg-pm', pm);
+}
+
+function co2Class(v) { return v >= 1400 ? 'bad' : v >= 1000 ? 'warn' : 'good'; }
+function pmClass(v) { return v >= 25 ? 'bad' : v >= 15 ? 'warn' : 'good'; }
+
+async function loadState() {
+  const s = state = await getState();
+  applyDark(s.settings && s.settings.dark_active);
+  $('co2').innerHTML = s.co2 === null ? '–' : `<span class="${co2Class(s.co2)}">${s.co2}</span> <small>ppm</small>`;
+  $('co2s').textContent = s.co2 === null ? '' : s.co2 >= 1000 ? 'ventilate' : 'good';
+  $('temp').innerHTML = fmt(s.temp, 1) + ' <small>°C</small>';
+  $('rh').innerHTML = fmt(s.rh, 0) + ' <small>%</small>';
+  $('dew').textContent = s.temp === null ? '' : 'dew point ' + dewPoint(s.temp, s.rh).toFixed(1) + ' °C';
+  $('ah').textContent = s.temp === null ? '' : absHumidity(s.temp, s.rh).toFixed(1) + ' g/m³' +
+    (s.out.temp !== null && s.out.rh !== null ? ' (outdoor ' + absHumidity(s.out.temp, s.out.rh).toFixed(1) + ')' : '');
+  $('pm25').innerHTML = s.pm25 === null ? '–' : `<span class="${pmClass(s.pm25)}">${s.pm25.toFixed(1)}</span> <small>µg/m³</small>`;
+  $('pms').textContent = s.pm25 === null ? '' : `PM1 ${fmt(s.pm1, 1)} · PM10 ${fmt(s.pm10, 1)}`;
+  $('outk').textContent = 'Outdoor' + (s.out.loc ? ' · ' + s.out.loc : '');
+  $('out').innerHTML = fmt(s.out.temp, 1) + ' <small>°C</small>';
+  $('outs').textContent = [s.out.cond, s.out.rh !== null ? s.out.rh + ' %' : '',
+    s.out.low !== null ? `${s.out.low.toFixed(0)}…${s.out.high.toFixed(0)} °C` : ''].filter(Boolean).join(' · ');
+  $('sub').textContent = s.time ? new Date(s.time * 1000).toLocaleString() : 'waiting for the clock';
+  $('cfglink').hidden = !s.admin;
+  const st = s.settings || {};
+  $('pm_fan').textContent = st.pm_fan ? 'On' : 'Off';
+  $('pm_fan').classList.toggle('on', !!st.pm_fan);
+  if (document.activeElement !== $('dark')) $('dark').value = st.dark;
+  if (document.activeElement !== $('screen')) $('screen').value = st.screen;
+  if (document.activeElement !== $('scale')) $('scale').value = s.graph_scale;
+  const d = s.diag;
+  $('foot').textContent = `Firmware ${d.fw} · up ${uptime(d.uptime)} · Wi-Fi ${d.ssid} ${d.rssi ?? ''} dBm · ` +
+    'Home Assistant not connected: this page is served by the device itself';
+  charts.forEach(drawChart); // colors follow dark mode
+}
+
+$('ranges').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  range = b.dataset.r;
+  history.replaceState(null, '', '#' + range);
+  document.querySelectorAll('#ranges button').forEach((x) => x.classList.toggle('on', x === b));
+  loadHistory();
+});
+$('dark').onchange = async (e) => { await sendCmd('dark', e.target.value); setTimeout(loadState, 1500); };
+$('screen').onchange = (e) => sendCmd('screen', e.target.value);
+$('scale').onchange = (e) => sendCmd('graph_scale', e.target.value);
+$('refresh').onclick = () => sendCmd('refresh', 'PRESS');
+$('pm_fan').onclick = async () => { await sendCmd('pm_fan', state.settings.pm_fan ? 'OFF' : 'ON'); setTimeout(loadState, 1500); };
+
+async function tick() {
+  try { await loadState(); await loadHistory(); } catch (e) { $('sub').textContent = 'device not reachable'; }
+}
+tick();
+setInterval(tick, 30000);
+</script>
+</body>
+</html>
