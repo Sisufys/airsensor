@@ -1,5 +1,5 @@
 # airsensor
-Air quality meter that uses SCD30 and SPS30 sensors from sensirion. WORK IN PROGRESS
+An ESP32-C6 based air quality meter that uses SCD30 (CO2) and SPS30 (PM2.5, PM10) sensors from sensirion. Hardware and overall build design by me, code developed with heavy AI assistance (claude).
 
 ## Repository layout
 
