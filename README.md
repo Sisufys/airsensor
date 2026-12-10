@@ -5,4 +5,6 @@ An ESP32-C6 based air quality meter that uses SCD30 (CO2) and SPS30 (PM2.5, PM10
 
 - [`firmware/`](firmware/) – ESP32-C6 firmware (ESP-IDF): sensors, e-paper display, status LEDs,
   Home Assistant over MQTT and a local web page. See [firmware/README.md](firmware/README.md).
-- [`kicad/`](kicad/) – PCB design files.
+- [`hardware/`](hardware/) – PCB design files.
+- [`mechanical/`](mechanical/) – Mechanical design files.
+- [`gallery/`](gallery/) – Pictures of the assembly and the device.
