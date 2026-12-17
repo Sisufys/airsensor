@@ -25,7 +25,7 @@ PCB design by me, as this is my first actual pcb design, lots of descisions were
 
 I wanted to showcase the electronics inside the build, so i chose to sandwich everything between two pieces of acrylic. I think this was a great way of designing a simple but interesting looking enclosure while avoiding 3d printing for visual reasons. Also since the device is an air monitor, the design should allow for airflow for the sensors to work properly.
 
-There are some issues when considering the longevity of the device. The SCD30 (co2 sensor) should not be exposed to dust, which probably will cause drift co2 readings or other issues. One way to avoid dust buildup in the sensor would be to enclose it in some kind of mesh or fabric, but i have not done this at least yet. Also the WS2812B-2020 (addressable leds) should have some kind of bulk capacitor near power lines, which I forgot in the PCB design.
+There are some issues when considering the longevity of the device. The SCD30 (co2 sensor) should not be exposed to dust, which probably will cause drift co2 readings or other issues. One way to avoid dust buildup in the sensor would be to enclose it in some kind of mesh or fabric, but i have not done this at least yet. Also the WS2812B-2020 (addressable leds) should have some kind of bulk capacitor near power lines, which I forgot in the PCB design. The SPS30 holder needs a redesign, when designing it acoustics should also be taken into account if possible, as the sensor makes an audible whining sound.
 
 ## Repository layout
 
